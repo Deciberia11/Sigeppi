@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <c:set var="comp" value="${sessionScope.comprobante}" />
 <div class="cabecera-pag no-imprimir">

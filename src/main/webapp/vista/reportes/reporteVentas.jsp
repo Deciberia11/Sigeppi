@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- CUS07 - Generar Reporte de Ventas (REQ-12, REQ-13) --%>
 <div class="cabecera-pag">
@@ -5,11 +6,12 @@
     <c:if test="${not empty reporte and not empty reporte.filas}">
         <div class="acciones no-imprimir">
             <button type="button" class="btn" onclick="window.print()">Imprimir</button>
-            <a class="btn" href="${ctx}/reporte?tienda=${param.tienda}&desde=${desde}&hasta=${hasta}&formato=csv">Exportar a Excel (CSV)</a>
+            <c:set var="reporteExport" value="ventas" /><c:set var="hayDatos" value="${not reporte.estaVacio()}" />
+            <%@ include file="/vista/comun/botonesExportar.jspf" %>
         </div>
     </c:if>
 </div>
-<form method="get" action="${ctx}/reporte" class="tarjeta no-imprimir">
+<form method="get" action="${ctx}/reporte" class="tarjeta filtros no-imprimir">
     <div class="form">
         <div class="campo c4">
             <label for="tienda">Tienda</label>

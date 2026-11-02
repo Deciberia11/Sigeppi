@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- Insumos (RNF-10). El stock no se edita aquí: solo cambia con ingresos y salidas (kardex). --%>
 <div class="cabecera-pag">

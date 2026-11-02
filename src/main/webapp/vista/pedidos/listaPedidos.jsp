@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- CUS03 - Actualizar Estado de Pedido (RN007, RN008) --%>
 <div class="cabecera-pag">

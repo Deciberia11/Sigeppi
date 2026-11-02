@@ -1,25 +1,30 @@
 package pe.deliciasdelvalle.sigeppi.servicio;
 
 import pe.deliciasdelvalle.sigeppi.modelo.Rol;
-import java.util.List;
 import java.sql.SQLException;
-import pe.deliciasdelvalle.sigeppi.dao.AuditoriaDAO;
-import pe.deliciasdelvalle.sigeppi.dao.DAOFactory;
-import pe.deliciasdelvalle.sigeppi.dao.UsuarioDAO;
+import pe.deliciasdelvalle.sigeppi.repository.AuditoriaRepository;
+import pe.deliciasdelvalle.sigeppi.repository.RepositoryAbstractFactory;
+import pe.deliciasdelvalle.sigeppi.repository.UsuarioRepository;
+import pe.deliciasdelvalle.sigeppi.modelo.FotoPerfilDTO;
 import pe.deliciasdelvalle.sigeppi.modelo.NegocioException;
+import pe.deliciasdelvalle.sigeppi.modelo.PaginaDTO;
 import pe.deliciasdelvalle.sigeppi.modelo.Usuario;
+import pe.deliciasdelvalle.sigeppi.modelo.UsuarioFiltro;
 import pe.deliciasdelvalle.sigeppi.util.PasswordUtil;
 
-/** CUS01 - Iniciar Sesión. */
+/**
+ * Capa de servicio (Service Layer) de usuarios: CUS01 Iniciar sesión, Mi perfil y la
+ * administración de usuarios. Obtiene sus repositorios de la {@link RepositoryAbstractFactory}.
+ */
 public class UsuarioService {
 
-    private final UsuarioDAO usuarioDAO;
-    private final AuditoriaDAO auditoriaDAO;
+    private final UsuarioRepository usuarioRepository;
+    private final AuditoriaRepository auditoriaRepository;
 
     public UsuarioService() {
-        DAOFactory fabrica = DAOFactory.getDAOFactory(DAOFactory.POSTGRES);
-        this.usuarioDAO = fabrica.getUsuarioDAO();
-        this.auditoriaDAO = fabrica.getAuditoriaDAO();
+        RepositoryAbstractFactory fabrica = RepositoryAbstractFactory.getFactory(RepositoryAbstractFactory.POSTGRES);
+        this.usuarioRepository = fabrica.getUsuarioRepository();
+        this.auditoriaRepository = fabrica.getAuditoriaRepository();
     }
 
     public Usuario autenticar(String nombreUsuario, String contrasena, String ip) throws NegocioException, SQLException {
@@ -27,17 +32,18 @@ public class UsuarioService {
         if (nombreUsuario == null || nombreUsuario.isBlank() || contrasena == null || contrasena.isBlank()) {
             throw new NegocioException("Complete los campos obligatorios: usuario y contraseña.");
         }
-        Usuario usuario = usuarioDAO.buscarPorUsuario(nombreUsuario.trim());
+        Usuario usuario = usuarioRepository.buscarPorUsuario(nombreUsuario.trim());
 
         // REQ-3: mismo mensaje si no existe o si la clave no coincide (no damos pistas)
         if (usuario == null || !usuario.isEstado() || !PasswordUtil.verificar(contrasena, usuario.getContrasena())) {
-            auditoriaDAO.registrar(usuario == null ? null : usuario.getIdUsuario(), ip,
+            auditoriaRepository.registrar(usuario == null ? null : usuario.getIdUsuario(), ip,
                     "SEGURIDAD", "LOGIN_FALLIDO", "usuario=" + nombreUsuario);
             throw new NegocioException("Usuario o contraseña incorrectos.");
         }
-        usuarioDAO.actualizarUltimoAcceso(usuario.getIdUsuario());
-        auditoriaDAO.registrar(usuario.getIdUsuario(), ip, "SEGURIDAD", "LOGIN_OK", null);
+        usuarioRepository.actualizarUltimoAcceso(usuario.getIdUsuario());
+        auditoriaRepository.registrar(usuario.getIdUsuario(), ip, "SEGURIDAD", "LOGIN_OK", null);
         usuario.setContrasena(null); // el hash no viaja a la sesión
+        usuario.setVersionFoto(System.currentTimeMillis());
         return usuario;
     }
 
@@ -45,13 +51,13 @@ public class UsuarioService {
     /** Caso de uso "Cambiar contraseña" (<<extend>> de Login en el diagrama de la ES). */
     public void cambiarContrasena(Usuario usuario, String actual, String nueva, String confirmar, String ip)
             throws NegocioException, SQLException {
-        Usuario bd = usuarioDAO.buscarPorId(usuario.getIdUsuario());
+        Usuario bd = usuarioRepository.buscarPorId(usuario.getIdUsuario());
         if (bd == null || !PasswordUtil.verificar(actual, bd.getContrasena())) {
             throw new NegocioException("La contraseña actual no es correcta.");
         }
         validarClave(nueva, confirmar);
-        usuarioDAO.actualizarContrasena(usuario.getIdUsuario(), PasswordUtil.encriptar(nueva));
-        auditoriaDAO.registrar(usuario.getIdUsuario(), ip, "SEGURIDAD", "CAMBIO_CONTRASENA", null);
+        usuarioRepository.actualizarContrasena(usuario.getIdUsuario(), PasswordUtil.encriptar(nueva));
+        auditoriaRepository.registrar(usuario.getIdUsuario(), ip, "SEGURIDAD", "CAMBIO_CONTRASENA", null);
     }
 
     private void validarClave(String nueva, String confirmar) throws NegocioException {
@@ -63,13 +69,104 @@ public class UsuarioService {
         }
     }
 
+    // ------------------------------------------------------------------ mi perfil
+    public static final int FOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+    /**
+     * El propio usuario actualiza sus datos personales. El usuario, el rol y la tienda solo los
+     * cambia el administrador. Devuelve el usuario actualizado para refrescar la sesión.
+     */
+    public Usuario actualizarPerfil(Usuario sesion, String nombres, String apellidos, String correo, String telefono, String ip)
+            throws NegocioException, SQLException {
+        nombres = limpiar(nombres);
+        apellidos = limpiar(apellidos);
+        correo = limpiar(correo);
+        telefono = limpiar(telefono);
+        if (nombres == null || apellidos == null) {
+            throw new NegocioException("Ingrese sus nombres y apellidos.");
+        }
+        if (nombres.length() > 60 || apellidos.length() > 60) {
+            throw new NegocioException("Los nombres y apellidos no pueden pasar de 60 caracteres.");
+        }
+        if (correo != null && (correo.length() > 100 || !correo.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+"))) {
+            throw new NegocioException("Ingrese un correo válido (ej. nombre@deliciasdelvalle.pe).");
+        }
+        if (telefono != null && !telefono.matches("\\+?[0-9 ]{6,15}")) {
+            throw new NegocioException("El teléfono solo puede tener números (6 a 15 dígitos).");
+        }
+        Usuario u = new Usuario();
+        u.setIdUsuario(sesion.getIdUsuario());
+        u.setNombres(nombres);
+        u.setApellidos(apellidos);
+        u.setCorreo(correo);
+        u.setTelefono(telefono);
+        usuarioRepository.actualizarPerfil(u);
+        auditoriaRepository.registrar(sesion.getIdUsuario(), ip, "SEGURIDAD", "PERFIL_ACTUALIZADO", null);
+        return recargar(sesion);
+    }
+
+    /** Guarda la foto de perfil. Solo JPG, PNG o WEBP de hasta 2 MB (se revisa el contenido, no solo la extensión). */
+    public Usuario cambiarFoto(Usuario sesion, byte[] contenido, String ip) throws NegocioException, SQLException {
+        if (contenido == null || contenido.length == 0) {
+            throw new NegocioException("Seleccione una imagen.");
+        }
+        if (contenido.length > FOTO_MAX_BYTES) {
+            throw new NegocioException("La foto no puede pesar más de 2 MB.");
+        }
+        String tipo = tipoImagen(contenido);
+        if (tipo == null) {
+            throw new NegocioException("La foto debe ser una imagen JPG, PNG o WEBP.");
+        }
+        usuarioRepository.actualizarFoto(sesion.getIdUsuario(), contenido, tipo);
+        auditoriaRepository.registrar(sesion.getIdUsuario(), ip, "SEGURIDAD", "FOTO_ACTUALIZADA", null);
+        return recargar(sesion);
+    }
+
+    public Usuario eliminarFoto(Usuario sesion, String ip) throws SQLException {
+        usuarioRepository.eliminarFoto(sesion.getIdUsuario());
+        auditoriaRepository.registrar(sesion.getIdUsuario(), ip, "SEGURIDAD", "FOTO_ELIMINADA", null);
+        return recargar(sesion);
+    }
+
+    public FotoPerfilDTO foto(int idUsuario) throws SQLException {
+        return usuarioRepository.buscarFoto(idUsuario);
+    }
+
+    private Usuario recargar(Usuario sesion) throws SQLException {
+        Usuario u = usuarioRepository.buscarPorId(sesion.getIdUsuario());
+        u.setContrasena(null);
+        u.setUltimoAcceso(sesion.getUltimoAcceso());  // se mantiene el "último acceso anterior" del login
+        u.setVersionFoto(System.currentTimeMillis());
+        return u;
+    }
+
+    private static String limpiar(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    /** Reconoce la imagen por sus primeros bytes ("firma" del archivo). */
+    private static String tipoImagen(byte[] b) {
+        if (b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            return "image/png";
+        }
+        if (b.length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------ administración de usuarios (RNF-10, RNF-16)
-    public List<Usuario> listar() throws SQLException {
-        return usuarioDAO.listar();
+    /** Búsqueda paginada con filtros: la BD solo devuelve la página pedida. */
+    public PaginaDTO<Usuario> buscar(UsuarioFiltro filtro) throws SQLException {
+        return usuarioRepository.buscar(filtro);
     }
 
     public Usuario buscar(int idUsuario) throws SQLException {
-        Usuario u = usuarioDAO.buscarPorId(idUsuario);
+        Usuario u = usuarioRepository.buscarPorId(idUsuario);
         if (u != null) {
             u.setContrasena(null);
         }
@@ -83,7 +180,7 @@ public class UsuarioService {
         if (u.getNombres() == null || u.getNombres().isBlank() || u.getApellidos() == null || u.getApellidos().isBlank()) {
             throw new NegocioException("Ingrese los nombres y apellidos del trabajador.");
         }
-        if (usuarioDAO.existeNombreUsuario(u.getNombreUsuario(), u.getIdUsuario())) {
+        if (usuarioRepository.existeNombreUsuario(u.getNombreUsuario(), u.getIdUsuario())) {
             throw new NegocioException("Ya existe otro usuario con ese nombre de usuario.");
         }
         if (Rol.VENDEDOR.equals(u.getRol().getNombre()) && (u.getTienda() == null || u.getTienda().getIdTienda() == 0)) {
@@ -96,11 +193,11 @@ public class UsuarioService {
             validarClave(claveInicial, null);
             u.setContrasena(PasswordUtil.encriptar(claveInicial));
             u.setEstado(true);
-            int id = usuarioDAO.insertar(u);
-            auditoriaDAO.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", "USUARIO_CREADO", "usu_id=" + id);
+            int id = usuarioRepository.insertar(u);
+            auditoriaRepository.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", "USUARIO_CREADO", "usu_id=" + id);
         } else {
-            usuarioDAO.actualizar(u);
-            auditoriaDAO.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", "USUARIO_EDITADO", "usu_id=" + u.getIdUsuario());
+            usuarioRepository.actualizar(u);
+            auditoriaRepository.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", "USUARIO_EDITADO", "usu_id=" + u.getIdUsuario());
         }
     }
 
@@ -108,14 +205,14 @@ public class UsuarioService {
         if (idUsuario == admin.getIdUsuario() && !activo) {
             throw new NegocioException("No puede desactivar su propio usuario.");
         }
-        usuarioDAO.cambiarEstado(idUsuario, activo);
-        auditoriaDAO.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", activo ? "USUARIO_ACTIVADO" : "USUARIO_DESACTIVADO",
+        usuarioRepository.cambiarEstado(idUsuario, activo);
+        auditoriaRepository.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", activo ? "USUARIO_ACTIVADO" : "USUARIO_DESACTIVADO",
                 "usu_id=" + idUsuario);
     }
 
     public void resetearContrasena(int idUsuario, String nueva, Usuario admin, String ip) throws NegocioException, SQLException {
         validarClave(nueva, null);
-        usuarioDAO.actualizarContrasena(idUsuario, PasswordUtil.encriptar(nueva));
-        auditoriaDAO.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", "CONTRASENA_RESETEADA", "usu_id=" + idUsuario);
+        usuarioRepository.actualizarContrasena(idUsuario, PasswordUtil.encriptar(nueva));
+        auditoriaRepository.registrar(admin.getIdUsuario(), ip, "SEGURIDAD", "CONTRASENA_RESETEADA", "usu_id=" + idUsuario);
     }
 }

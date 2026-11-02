@@ -33,6 +33,15 @@ public class LoteInsumo {
     public double getCostoUnitario() { return costoUnitario; }
     public void setCostoUnitario(double costoUnitario) { this.costoUnitario = costoUnitario; }
 
+    public String getFechaIngresoTexto() { return fechaIngreso == null ? "" : fechaIngreso.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")); }
+    public String getFechaVencimientoTexto() { return fechaVencimiento == null ? "" : fechaVencimiento.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")); }
+    /** Valor del saldo del lote (disponible × costo unitario). */
+    public double getValorDisponible() { return cantidadDisponible * costoUnitario; }
+    /** Porcentaje del lote que ya se consumió (para la barra de uso). */
+    public long getPorcentajeUsado() {
+        return cantidadInicial <= 0 ? 0 : Math.round((cantidadInicial - cantidadDisponible) * 100 / cantidadInicial);
+    }
+
     public long getDiasParaVencer() {
         return fechaVencimiento == null ? 0 : java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), fechaVencimiento);
     }

@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- CUS02 - Registrar Pedido (RN001, RN002, RN003, RN005) --%>
 <div class="cabecera-pag">

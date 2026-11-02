@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- Panel de inicio por rol. Para el Administrador es el "panel de control gerencial" de la ES. --%>
 <div class="cabecera-pag">
@@ -49,16 +50,96 @@
     </div>
 </c:if>
 
-<%-- ---------------------------------------------------------------- indicadores de almacén --%>
+<%-- ---------------------------------------------------------------- dashboard de almacén --%>
 <c:if test="${rol == 'ENCARGADO_ALMACEN'}">
     <div class="rejilla kpis">
-        <a class="kpi ${fn:length(panel.bajoMinimo) > 0 ? 'rojo' : 'verde'}" href="${ctx}/stock"><span>Insumos bajo el mínimo</span>
-            <b>${fn:length(panel.bajoMinimo)}</b><small>revise y genere solicitudes</small></a>
-        <a class="kpi ${fn:length(panel.porVencer) > 0 ? 'ambar' : 'verde'}" href="${ctx}/stock"><span>Lotes que vencen en 7 días</span>
+        <a class="kpi ${fn:length(panel.bajoMinimo) > 0 ? 'rojo' : 'verde'}" href="${ctx}/stock?estado=bajo"><span>Insumos bajo el mínimo</span>
+            <b>${fn:length(panel.bajoMinimo)}</b><small>${fn:length(panel.bajoMinimo) > 0 ? 'clic para ver y solicitar compra' : 'todo en orden'}</small></a>
+        <a class="kpi ${fn:length(panel.porVencer) > 0 ? 'ambar' : 'verde'}" href="${ctx}/stock?venc=7"><span>Lotes que vencen en 7 días</span>
             <b>${fn:length(panel.porVencer)}</b><small>úselos primero (FEFO)</small></a>
-        <a class="kpi azul" href="${ctx}/solicitud?estado=PENDIENTE"><span>Solicitudes pendientes</span>
+        <a class="kpi azul" href="${ctx}/solicitud?estado=PENDIENTE"><span>Solicitudes de compra pendientes</span>
             <b>${panel.solicitudesPendientes}</b><small>esperando al proveedor</small></a>
-        <a class="kpi" href="${ctx}/insumo?accion=salidas"><span>Kardex</span><b>&rarr;</b><small>ver salidas por producción</small></a>
+        <a class="kpi" href="${ctx}/stock"><span>Valor del inventario</span>
+            <b>S/ <fmt:formatNumber value="${panel.valorInventario.total}" pattern="#,##0.00" /></b><small>${panel.valorInventario.lotes} lote(s) con saldo</small></a>
+    </div>
+
+    <div class="rejilla dos" style="margin-bottom:20px">
+        <div class="tarjeta">
+            <div class="titulo">Cobertura del stock <small>stock actual frente al mínimo</small></div>
+            <div class="cobertura">
+                <c:forEach var="c" items="${panel.cobertura}">
+                    <div class="fila" title="${c.pct}% del mínimo">
+                        <span><c:out value="${c.insumo}" /></span>
+                        <div class="pista"><div class="relleno ${c.pct < 100 ? 'bajo' : (c.pct < 130 ? 'justo' : '')}" style="width:${c.pct / 2}%"></div><span class="meta"></span></div>
+                        <span class="valor"><fmt:formatNumber value="${c.stock}" pattern="#,##0.###" /> / <fmt:formatNumber value="${c.minimo}" pattern="#,##0.###" /> ${c.unidad}</span>
+                    </div>
+                </c:forEach>
+                <c:if test="${empty panel.cobertura}"><div class="vacio-bloque">No hay insumos registrados.</div></c:if>
+            </div>
+            <div class="leyenda"><span><i style="background:var(--rojo)"></i>Bajo el mínimo</span><span><i style="background:var(--ambar)"></i>Cerca del mínimo</span>
+                <span><i style="background:var(--verde)"></i>Suficiente</span><span>La línea marca el mínimo.</span></div>
+        </div>
+        <div class="tarjeta">
+            <div class="titulo">Entradas y salidas <small>últimos 14 días, valorizadas en S/</small></div>
+            <div class="columnas dobles">
+                <c:forEach var="d" items="${panel.movimientos}">
+                    <div class="col" title="${d.dia}: ingresos S/ ${d.ingresos} · salidas S/ ${d.salidas}">
+                        <div class="par">
+                            <div class="c ing" style="height:${d.pctIngresos}%"></div>
+                            <div class="c sal" style="height:${d.pctSalidas}%"></div>
+                        </div>
+                        <small>${d.dia}</small>
+                    </div>
+                </c:forEach>
+            </div>
+            <div class="leyenda"><span><i style="background:var(--verde)"></i>Ingresos (compras)</span><span><i style="background:var(--cafe)"></i>Salidas a producción</span>
+                <a href="${ctx}/insumo?accion=salidas" style="margin-left:auto">Ver detalle de salidas &rarr;</a></div>
+        </div>
+    </div>
+
+    <div class="rejilla dos" style="margin-bottom:20px">
+        <div class="tarjeta">
+            <div class="titulo">Lotes por vencimiento <small>clic para ver los lotes</small></div>
+            <div class="vencimientos">
+                <c:forEach var="v" items="${panel.vencimientos}">
+                    <a class="${v.clave}" href="${ctx}/stock?venc=${v.clave == 'VENCIDOS' ? 'vencidos' : (v.clave == 'PROX_7' ? '7' : (v.clave == 'PROX_30' ? '30' : 'vigentes'))}">
+                        <b>${v.cantidad}</b><span>${v.rango}</span><br><small>S/ <fmt:formatNumber value="${v.valor}" pattern="#,##0.00" /></small></a>
+                </c:forEach>
+            </div>
+        </div>
+        <div class="tarjeta">
+            <div class="titulo">Insumos más consumidos <small>últimos 30 días, por costo</small></div>
+            <div class="barras">
+                <c:forEach var="t" items="${panel.topConsumo}">
+                    <div class="barra-fila"><span><c:out value="${t.insumo}" /></span>
+                        <div class="pista"><div class="relleno" style="width:${t.pct}%"></div></div>
+                        <span class="valor">S/ <fmt:formatNumber value="${t.costo}" pattern="#,##0.00" /></span></div>
+                </c:forEach>
+                <c:if test="${empty panel.topConsumo}"><div class="vacio-bloque">Sin salidas en los últimos 30 días.</div></c:if>
+            </div>
+        </div>
+    </div>
+</c:if>
+
+<%-- ---------------------------------------------------------------- indicadores de producción --%>
+<c:if test="${rol == 'JEFE_PRODUCCION'}">
+    <div class="rejilla kpis">
+        <a class="kpi ${panel.produccion.por_planificar > 0 ? 'azul' : 'verde'}" href="${ctx}/orden"><span>Pedidos por planificar</span>
+            <b>${panel.produccion.por_planificar}</b><small>en estado REGISTRADO</small></a>
+        <a class="kpi ambar" href="${ctx}/orden?accion=ordenes&amp;estado=EN_PROCESO"><span>Órdenes en proceso</span>
+            <b>${panel.produccion.en_proceso}</b><small><fmt:formatNumber value="${panel.produccion.unidades_en_proceso}" pattern="#,##0" /> unidades por elaborar</small></a>
+        <a class="kpi verde" href="${ctx}/orden?accion=ordenes&amp;estado=TERMINADA"><span>Terminadas este mes</span>
+            <b>${panel.produccion.terminadas_mes}</b><small>órdenes de producción</small></a>
+        <a class="kpi ${fn:length(panel.bajoMinimo) > 0 ? 'rojo' : 'verde'}" href="${ctx}/stock?estado=bajo"><span>Insumos bajo el mínimo</span>
+            <b>${fn:length(panel.bajoMinimo)}</b><small>pueden frenar la producción</small></a>
+    </div>
+    <div class="tarjeta">
+        <div class="titulo">Órdenes registradas <small>últimos 14 días</small></div>
+        <div class="columnas" style="height:140px">
+            <c:forEach var="d" items="${panel.ordenesDias}">
+                <div class="col" title="${d.dia}: ${d.total} orden(es)"><b>${d.total}</b><div class="c" style="height:${d.pct}%"></div><small>${d.dia}</small></div>
+            </c:forEach>
+        </div>
     </div>
 </c:if>
 

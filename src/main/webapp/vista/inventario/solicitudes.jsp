@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- Gestión de abastecimiento: solicitudes de compra con contacto del proveedor (ES 5.3.1) --%>
 <div class="cabecera-pag">

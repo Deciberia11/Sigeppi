@@ -27,5 +27,9 @@ public class OrdenProduccion {
     public int getNroPedidos() { return nroPedidos; }
     public void setNroPedidos(int nroPedidos) { this.nroPedidos = nroPedidos; }
     public List<DetalleOrden> getDetalles() { return detalles; }
+    public String getFechaProduccionTexto() { return fechaProduccion == null ? "" : fechaProduccion.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")); }
+    /** Total de unidades a elaborar en la orden. */
+    public int getTotalUnidades() { return detalles.stream().mapToInt(DetalleOrden::getCantidad).sum(); }
+    public boolean isEnProceso() { return "EN_PROCESO".equals(estado); }
     public void setDetalles(List<DetalleOrden> detalles) { this.detalles = detalles; }
 }

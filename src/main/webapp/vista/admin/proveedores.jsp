@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <div class="cabecera-pag">
     <div><h1>Proveedores</h1><p>Contactos de los proveedores para las solicitudes de compra.</p></div>

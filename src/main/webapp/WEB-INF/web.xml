@@ -10,6 +10,17 @@
         <session-timeout>15</session-timeout>
     </session-config>
 
+    <!-- Todas las páginas JSP se leen y se envían en UTF-8. Sin esto, Tomcat lee cada .jsp como
+         ISO-8859-1 y las tildes/ñ salen como "Ã¡", "Ã±", "Â·" (el pageEncoding de cabecera.jspf
+         solo aplica a ese fragmento, no a la página que lo incluye). -->
+    <jsp-config>
+        <jsp-property-group>
+            <url-pattern>*.jsp</url-pattern>
+            <url-pattern>*.jspf</url-pattern>
+            <page-encoding>UTF-8</page-encoding>
+        </jsp-property-group>
+    </jsp-config>
+
     <welcome-file-list>
         <welcome-file>index.jsp</welcome-file>
     </welcome-file-list>

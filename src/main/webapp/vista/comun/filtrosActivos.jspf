@@ -1,0 +1,11 @@
+<%-- Filtros activos como "chips": cada uno se quita con un clic (Nielsen 1: visibilidad del estado; 3: control y libertad).
+     Usa el atributo "chips" (String[]{nombre, valor, urlQuitar}) y la variable "urlLimpiar" definida por la página. --%>
+<c:if test="${not empty chips}">
+    <div class="filtros-activos" aria-label="Filtros activos">
+        <span class="ayuda">Filtrando por:</span>
+        <c:forEach var="ch" items="${chips}">
+            <a class="chip" href="${ch[2]}" title="Quitar este filtro"><c:out value="${ch[0]}: ${ch[1]}" /> <i aria-hidden="true">&times;</i></a>
+        </c:forEach>
+        <a class="btn chico" href="${urlLimpiar}">Limpiar filtros</a>
+    </div>
+</c:if>

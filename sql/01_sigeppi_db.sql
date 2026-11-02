@@ -32,6 +32,11 @@ CREATE TABLE tb_usuario (
     usu_apellidos     VARCHAR(60)  NOT NULL,
     usu_estado        BOOLEAN      NOT NULL DEFAULT TRUE,
     usu_ultimo_acceso TIMESTAMP,
+    usu_correo        VARCHAR(100),
+    usu_telefono      VARCHAR(15),
+    usu_foto          BYTEA,                              -- foto de perfil (máx. 2 MB)
+    usu_foto_tipo     VARCHAR(30),                        -- image/jpeg, image/png o image/webp
+    usu_fecha_registro TIMESTAMP   NOT NULL DEFAULT NOW(),
     rol_id            INTEGER      NOT NULL REFERENCES tb_rol (rol_id),
     tie_id            INTEGER      REFERENCES tb_tienda (tie_id)
 );
@@ -216,6 +221,8 @@ CREATE INDEX ix_pedido_tienda      ON tb_pedido (tie_id, ped_fecha_registro);
 CREATE INDEX ix_comprobante_fecha  ON tb_comprobante (com_fecha_emision);
 CREATE INDEX ix_lote_vencimiento   ON tb_lote_insumo (ins_id, lot_fecha_vencimiento);
 CREATE INDEX ix_auditoria_fecha    ON tb_auditoria (aud_fecha);
+CREATE INDEX ix_usuario_rol        ON tb_usuario (rol_id, usu_estado);
+CREATE INDEX ix_usuario_registro   ON tb_usuario (usu_fecha_registro);
 
 -- ---------------------------------------------------------------------
 -- Usuario de la aplicación: en auditoría e historial solo puede insertar y leer

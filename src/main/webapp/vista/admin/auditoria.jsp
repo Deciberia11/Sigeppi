@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- RNF-03: bitácora de acciones críticas con usuario, fecha, hora, IP y acción --%>
 <div class="cabecera-pag">

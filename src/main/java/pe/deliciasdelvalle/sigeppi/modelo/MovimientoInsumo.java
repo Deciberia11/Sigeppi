@@ -13,6 +13,25 @@ public class MovimientoInsumo {
     private String motivo;
     private LocalDateTime fecha;
 
+    // datos para mostrar (vienen del JOIN con lote, insumo y usuario)
+    private String codigoLote;
+    private String nombreInsumo;
+    private String unidad;
+    private String nombreUsuario;
+    private double costoUnitario;
+
+    public String getCodigoLote() { return codigoLote; }
+    public void setCodigoLote(String codigoLote) { this.codigoLote = codigoLote; }
+    public String getNombreInsumo() { return nombreInsumo; }
+    public void setNombreInsumo(String nombreInsumo) { this.nombreInsumo = nombreInsumo; }
+    public String getUnidad() { return unidad; }
+    public void setUnidad(String unidad) { this.unidad = unidad; }
+    public String getNombreUsuario() { return nombreUsuario; }
+    public void setNombreUsuario(String nombreUsuario) { this.nombreUsuario = nombreUsuario; }
+    public double getCostoUnitario() { return costoUnitario; }
+    public void setCostoUnitario(double costoUnitario) { this.costoUnitario = costoUnitario; }
+    public double getCostoTotal() { return cantidad * costoUnitario; }
+
     public int getIdMovimiento() { return idMovimiento; }
     public void setIdMovimiento(int idMovimiento) { this.idMovimiento = idMovimiento; }
     public String getTipo() { return tipo; }

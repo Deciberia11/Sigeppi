@@ -48,6 +48,15 @@ public class Pedido {
     public List<DetallePedido> getDetalles() { return detalles; }
     public void setDetalles(List<DetallePedido> detalles) { this.detalles = detalles; }
 
+    public String getFechaEntregaTexto() {
+        return fechaEntrega == null ? "" : fechaEntrega.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    }
+
+    /** Días que faltan para la entrega (negativo si ya pasó); null si no tiene fecha. */
+    public Long getDiasParaEntrega() {
+        return fechaEntrega == null ? null : java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), fechaEntrega);
+    }
+
     public String getFechaRegistroTexto() {
         return fechaRegistro == null ? "" : fechaRegistro.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
     }

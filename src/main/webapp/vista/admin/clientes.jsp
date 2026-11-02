@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <div class="cabecera-pag">
     <div><h1>Clientes</h1><p>Los clientes se registran desde "Registrar pedido". Aquí se corrigen sus datos. Se tratan según la Ley N.° 29733.</p></div>

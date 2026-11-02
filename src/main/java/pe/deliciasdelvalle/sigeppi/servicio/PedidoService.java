@@ -4,12 +4,12 @@ import pe.deliciasdelvalle.sigeppi.modelo.HistorialEstado;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
-import pe.deliciasdelvalle.sigeppi.dao.AuditoriaDAO;
-import pe.deliciasdelvalle.sigeppi.dao.ClienteDAO;
-import pe.deliciasdelvalle.sigeppi.dao.ComprobanteDAO;
-import pe.deliciasdelvalle.sigeppi.dao.DAOFactory;
-import pe.deliciasdelvalle.sigeppi.dao.PedidoDAO;
-import pe.deliciasdelvalle.sigeppi.dao.ProductoDAO;
+import pe.deliciasdelvalle.sigeppi.repository.AuditoriaRepository;
+import pe.deliciasdelvalle.sigeppi.repository.ClienteRepository;
+import pe.deliciasdelvalle.sigeppi.repository.ComprobanteRepository;
+import pe.deliciasdelvalle.sigeppi.repository.RepositoryAbstractFactory;
+import pe.deliciasdelvalle.sigeppi.repository.PedidoRepository;
+import pe.deliciasdelvalle.sigeppi.repository.ProductoRepository;
 import pe.deliciasdelvalle.sigeppi.modelo.Cliente;
 import pe.deliciasdelvalle.sigeppi.modelo.ComprobanteVenta;
 import pe.deliciasdelvalle.sigeppi.modelo.DetallePedido;
@@ -19,35 +19,35 @@ import pe.deliciasdelvalle.sigeppi.modelo.Pedido;
 import pe.deliciasdelvalle.sigeppi.modelo.Producto;
 import pe.deliciasdelvalle.sigeppi.modelo.Rol;
 import pe.deliciasdelvalle.sigeppi.modelo.Usuario;
-import pe.deliciasdelvalle.sigeppi.util.ConexionBD;
+import pe.deliciasdelvalle.sigeppi.util.ConexionBDSingleton;
 
 /** CUS02 - Registrar Pedido y CUS03 - Actualizar Estado de Pedido. */
 public class PedidoService {
 
     public static final double IGV = 0.18;
 
-    private final PedidoDAO pedidoDAO;
-    private final ClienteDAO clienteDAO;
-    private final ProductoDAO productoDAO;
-    private final ComprobanteDAO comprobanteDAO;
-    private final AuditoriaDAO auditoriaDAO;
+    private final PedidoRepository pedidoRepository;
+    private final ClienteRepository clienteRepository;
+    private final ProductoRepository productoRepository;
+    private final ComprobanteRepository comprobanteRepository;
+    private final AuditoriaRepository auditoriaRepository;
 
     public PedidoService() {
-        DAOFactory f = DAOFactory.getDAOFactory(DAOFactory.POSTGRES);
-        this.pedidoDAO = f.getPedidoDAO();
-        this.clienteDAO = f.getClienteDAO();
-        this.productoDAO = f.getProductoDAO();
-        this.comprobanteDAO = f.getComprobanteDAO();
-        this.auditoriaDAO = f.getAuditoriaDAO();
+        RepositoryAbstractFactory f = RepositoryAbstractFactory.getFactory(RepositoryAbstractFactory.POSTGRES);
+        this.pedidoRepository = f.getPedidoRepository();
+        this.clienteRepository = f.getClienteRepository();
+        this.productoRepository = f.getProductoRepository();
+        this.comprobanteRepository = f.getComprobanteRepository();
+        this.auditoriaRepository = f.getAuditoriaRepository();
     }
 
     // ------------------------------------------------------------------ listas para la vista
     public List<Producto> listarProductos() throws SQLException {
-        return productoDAO.listarActivos();
+        return productoRepository.listarActivos();
     }
 
     public List<Cliente> listarClientes() throws SQLException {
-        return clienteDAO.listar();
+        return clienteRepository.listar();
     }
 
     // ------------------------------------------------------------------ CUS02
@@ -56,28 +56,28 @@ public class PedidoService {
         validar(pedido);             // RN001, RN002, RN005
         calcularTotales(pedido);     // RN003
 
-        try (Connection cn = ConexionBD.getInstancia().getConexion()) {
+        try (Connection cn = ConexionBDSingleton.getInstancia().getConexion()) {
             cn.setAutoCommit(false); // RNF-08: todo o nada
             try {
                 if (pedido.getCliente().getIdCliente() == 0) {   // cliente nuevo
-                    int idCliente = clienteDAO.insertar(cn, pedido.getCliente());
+                    int idCliente = clienteRepository.insertar(cn, pedido.getCliente());
                     pedido.getCliente().setIdCliente(idCliente);
                 }
-                int idPedido = pedidoDAO.insertar(cn, pedido);
+                int idPedido = pedidoRepository.insertar(cn, pedido);
                 pedido.setIdPedido(idPedido);
-                pedidoDAO.insertarDetalles(cn, idPedido, pedido.getDetalles());
-                pedidoDAO.insertarHistorial(cn, idPedido, null, EstadoPedido.REGISTRADO,
+                pedidoRepository.insertarDetalles(cn, idPedido, pedido.getDetalles());
+                pedidoRepository.insertarHistorial(cn, idPedido, null, EstadoPedido.REGISTRADO,
                         pedido.getVendedor().getIdUsuario());
 
                 ComprobanteVenta comp = new ComprobanteVenta();
                 comp.setIdPedido(idPedido);
                 comp.setSerie(String.format("B%03d", pedido.getTienda().getIdTienda()));
-                comp.setNumero(comprobanteDAO.siguienteNumero(cn, comp.getSerie()));
+                comp.setNumero(comprobanteRepository.siguienteNumero(cn, comp.getSerie()));
                 comp.setMetodoPago(metodoPago);
                 comp.setTotal(pedido.getTotal());
-                comp.setIdComprobante(comprobanteDAO.insertar(cn, comp));
+                comp.setIdComprobante(comprobanteRepository.insertar(cn, comp));
 
-                auditoriaDAO.registrar(cn, pedido.getVendedor().getIdUsuario(), ip, "PEDIDOS",
+                auditoriaRepository.registrar(cn, pedido.getVendedor().getIdUsuario(), ip, "PEDIDOS",
                         "PEDIDO_REGISTRADO", "ped_id=" + idPedido);
                 cn.commit();
                 return comp;
@@ -90,7 +90,7 @@ public class PedidoService {
 
     private void cargarPrecios(Pedido pedido) throws NegocioException, SQLException {
         for (DetallePedido d : pedido.getDetalles()) {
-            Producto p = productoDAO.buscarPorId(d.getProducto().getIdProducto());
+            Producto p = productoRepository.buscarPorId(d.getProducto().getIdProducto());
             if (p == null || !p.isEstado()) {
                 throw new NegocioException("El producto seleccionado no está disponible.");
             }
@@ -130,11 +130,11 @@ public class PedidoService {
 
     // ------------------------------------------------------------------ CUS03
     public List<Pedido> listarPorTiendaYEstado(Integer idTienda, EstadoPedido estado) throws SQLException {
-        return pedidoDAO.listar(idTienda, estado);
+        return pedidoRepository.listar(idTienda, estado);
     }
 
     public EstadoPedido avanzarEstado(int idPedido, Usuario usuario, String ip) throws NegocioException, SQLException {
-        Pedido pedido = pedidoDAO.buscarPorId(idPedido);
+        Pedido pedido = pedidoRepository.buscarPorId(idPedido);
         if (pedido == null) {
             throw new NegocioException("El pedido no existe.");
         }
@@ -142,12 +142,12 @@ public class PedidoService {
         EstadoPedido siguiente = actual.siguiente();   // RN007: solo el siguiente, sin saltos ni retrocesos
         validarPermiso(usuario, pedido, siguiente);
 
-        try (Connection cn = ConexionBD.getInstancia().getConexion()) {
+        try (Connection cn = ConexionBDSingleton.getInstancia().getConexion()) {
             cn.setAutoCommit(false);
             try {
-                pedidoDAO.actualizarEstado(cn, idPedido, siguiente);
-                pedidoDAO.insertarHistorial(cn, idPedido, actual, siguiente, usuario.getIdUsuario());
-                auditoriaDAO.registrar(cn, usuario.getIdUsuario(), ip, "PEDIDOS", "CAMBIO_ESTADO",
+                pedidoRepository.actualizarEstado(cn, idPedido, siguiente);
+                pedidoRepository.insertarHistorial(cn, idPedido, actual, siguiente, usuario.getIdUsuario());
+                auditoriaRepository.registrar(cn, usuario.getIdUsuario(), ip, "PEDIDOS", "CAMBIO_ESTADO",
                         "ped_id=" + idPedido + " " + actual + "->" + siguiente);
                 cn.commit();
                 return siguiente;
@@ -184,9 +184,9 @@ public class PedidoService {
 
     // ------------------------------------------------------------------ detalle del pedido (consulta)
     public Pedido buscarPedido(int idPedido) throws SQLException {
-        Pedido p = pedidoDAO.buscarPorId(idPedido);
+        Pedido p = pedidoRepository.buscarPorId(idPedido);
         if (p != null) {
-            for (DetallePedido d : pedidoDAO.listarDetalles(idPedido)) {
+            for (DetallePedido d : pedidoRepository.listarDetalles(idPedido)) {
                 p.agregarDetalle(d);
             }
             calcularTotales(p);
@@ -195,6 +195,6 @@ public class PedidoService {
     }
 
     public List<HistorialEstado> listarHistorial(int idPedido) throws SQLException {
-        return pedidoDAO.listarHistorial(idPedido);
+        return pedidoRepository.listarHistorial(idPedido);
     }
 }

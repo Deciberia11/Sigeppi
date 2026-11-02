@@ -1,5 +1,79 @@
 # Registro de cambios - SIGEPPI
 
+## 2026-10-31 (segunda entrega)
+### Correcciones
+- **Tildes y ñ ("Ã³", "Â·")**: todas las JSP declaran `<%@ page pageEncoding="UTF-8" %>` (además del `jsp-config` de `web.xml`).
+- **"Ingreso de insumos" se colgaba**: `InsumoServlet.mostrarFormulario()` se llamaba a sí mismo sin fin y hacía consultas en cada vuelta; eso además agotaba las conexiones (error de "Planificar orden").
+- **"Connection is not available, request timed out"**: el pool (`ConexionBDSingleton`) se ajustó para PostgreSQL en la nube (Neon/Azure): no guarda conexiones ociosas, las renueva antes de que el servidor las corte, valida en 3 s y espera hasta 20 s a que la BD "despierte". `AppContextListener` cierra el pool al redesplegar.
+- La página de error explica en lenguaje simple cuando la BD no responde y ofrece "Volver a intentar".
+
+### Exportación a Excel y PDF (patrón Strategy)
+- Paquete `reporte`: `ReporteTabla` (datos del reporte), `ReporteExportStrategy` (interfaz), `ExcelReporteExportStrategy` (.xlsx), `PdfReporteExportStrategy` (.pdf) y `ReporteExportFactory`. Sin librerías externas.
+- `ExportarServlet` (`/exportar?reporte=...&formato=xlsx|pdf`) con permisos por rol y `ExportacionService`, que arma cada reporte con los mismos filtros de la pantalla.
+- Reportes: stock de insumos, lotes con saldo, salidas por producción, consumo de insumos, ventas y órdenes de producción.
+- Cada reporte lleva: empresa, título, periodo, usuario y fecha/hora de generación, filtros aplicados, encabezados, totales, resumen y (en PDF) "Página X de Y" con el encabezado de la tabla repetido en cada página. El Excel trae formato de moneda/fecha, filtro automático, encabezado inmovilizado y configuración de impresión.
+
+### Filtros (en el servidor, patrón Builder)
+- `InventarioFiltro` y `ProduccionFiltro` (Builder) + `ConsultaSqlBuilder` (arma el WHERE con parámetros).
+- **Stock y lotes**: búsqueda, tipo, estado del stock, vencimiento y proveedor. Los insumos **bajo el mínimo se muestran automáticamente** en una alerta arriba y salen primero en la tabla; columna de cobertura y valor del stock.
+- **Salidas por producción**: rango de fechas (por defecto 30 días), insumo, tipo y búsqueda; insumo, lote, costo y usuario en cada fila; totales.
+- **Consumo de insumos**: rango de fechas, insumo y tipo; costo y % del costo.
+- **Órdenes de producción**: búsqueda (N.° u producto), estado y fecha de producción. **Planificar orden**: tienda, tipo de pedido, fecha de entrega y búsqueda.
+- Filtros activos como "chips" que se quitan con un clic, atajos de periodo (Hoy, 7 días, Este mes…) y "Limpiar filtros".
+
+### Dashboards
+- **Encargado de almacén**: valor del inventario, cobertura del stock frente al mínimo, entradas vs. salidas de 14 días, lotes por vencimiento (con enlace a cada grupo) e insumos más consumidos.
+- **Jefe de producción**: pedidos por planificar, órdenes en proceso (y unidades), terminadas del mes, insumos bajo el mínimo y órdenes de los últimos 14 días.
+- Órdenes de producción con nueva interfaz en tarjetas; planificar orden con contador de pedidos marcados y entregas urgentes resaltadas.
+
+### Heurísticas de Nielsen aplicadas
+| # | Heurística | Dónde se ve |
+|---|---|---|
+| 1 | Visibilidad del estado del sistema | Chips de filtros activos, "N resultados", aviso "Generando el PDF…", contador de pedidos marcados, alerta automática de bajo mínimo |
+| 2 | Relación con el mundo real | Fechas dd/mm/aaaa, montos en S/, términos del negocio (lote, FEFO, encargo) |
+| 3 | Control y libertad | Quitar cada filtro con un clic, "Limpiar filtros", "Cancelar", "Volver a intentar" |
+| 4 | Consistencia y estándares | Mismo bloque de filtros y mismos botones Excel/PDF en todas las pantallas |
+| 5 | Prevención de errores | "Hasta" no puede ser menor que "Desde", rango máx. 1 año, botón Registrar deshabilitado sin pedidos, confirmaciones |
+| 6 | Reconocer antes que recordar | Combos de insumo/proveedor/tienda en vez de escribir códigos; atajos de periodo |
+| 7 | Flexibilidad y eficiencia | Los combos filtran al cambiar, Enter para buscar, URLs con filtros que se pueden guardar |
+| 8 | Diseño estético y minimalista | Tarjetas, gráficos simples, colores con significado (rojo = bajo mínimo) |
+| 9 | Ayudar a reconocer y corregir errores | Mensajes en lenguaje simple con la solución ("Acorte el periodo", "Espere unos segundos…") |
+| 10 | Ayuda y documentación | "¿Cómo funciona?" en Planificar orden, textos de ayuda en filtros y leyendas en gráficos |
+
+## 2026-10-31
+### Arquitectura: capa de datos con patrón Repository
+- El paquete `dao` pasa a llamarse `repository` y `dao.postgres` pasa a `repository.impl`.
+- Interfaces `*DAO` → `*Repository` (ej. `UsuarioRepository`); implementaciones `*DAOImpl` → `*RepositoryImpl`.
+- `DAOFactory` → `RepositoryAbstractFactory` (patrón Abstract Factory) y `PostgresDAOFactory` → `PostgresRepositoryFactory`.
+- `ConexionBD` → `ConexionBDSingleton` (patrón Singleton).
+- Patrón Builder para los criterios de búsqueda: `UsuarioFiltro.builder()...build()`.
+- Nuevos DTO: `PaginaDTO<T>` (resultados paginados) y `FotoPerfilDTO`.
+
+| Paquete | Contenido | Patrón |
+|---|---|---|
+| `modelo` | Entidades, DTO, excepciones, `UsuarioFiltro` | Builder, DTO |
+| `repository` | Interfaces `*Repository` y `RepositoryAbstractFactory` | Repository, Abstract Factory |
+| `repository.impl` | `*RepositoryImpl` (JDBC/PostgreSQL) y `PostgresRepositoryFactory` | Repository, Abstract Factory |
+| `servicio` | `*Service` (reglas de negocio) | Service Layer |
+| `controlador` | Servlets y `AutenticacionFilter` | MVC (Controller), Intercepting Filter, Post/Redirect/Get |
+| `util` | `ConexionBDSingleton`, `PasswordUtil` | Singleton |
+
+### Mi perfil
+- Nueva página **Mi perfil** (`/cuenta`): editar nombres, apellidos, correo y teléfono; subir o quitar la foto de perfil (JPG/PNG/WEBP, máx. 2 MB, guardada en la BD); cambiar contraseña.
+- Menú de usuario en la barra superior (clic en el nombre/foto): Mi perfil, Cambiar contraseña y **Cerrar sesión**.
+- La foto se muestra con `/foto?id=...` (`FotoPerfilServlet`).
+
+### Usuarios (Administración)
+- Filtros: texto (usuario, nombre o correo), rol, tienda, estado y rango de fechas (de registro o de último acceso).
+- Paginación en la base de datos (`LIMIT/OFFSET` + `COUNT`): ya no se cargan todos los usuarios a la vez. 10, 20 o 50 por página.
+- Después de editar, activar/desactivar o restablecer clave se vuelve a la misma búsqueda y página.
+
+### Corrección de tildes y ñ
+- `web.xml`: todas las JSP se leen en UTF-8 (`<jsp-config>`). Antes salían textos como "mÃ¡s", "prÃ³ximos" o "Â·".
+
+### Base de datos
+- `sql/03_perfil_y_filtros_usuario.sql`: agrega `usu_correo`, `usu_telefono`, `usu_foto`, `usu_foto_tipo`, `usu_fecha_registro` e índices. **Ejecutarlo en la BD existente** (local y Azure). `01_sigeppi_db.sql` ya incluye estas columnas para instalaciones nuevas.
+
 ## 2026-10-24
 ### Seguridad
 - Se agregó `.gitignore`: `src/main/resources/db.properties` (credenciales de la BD), `target/` y archivos privados de NetBeans ya no se suben a GitHub.

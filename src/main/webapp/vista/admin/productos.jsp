@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- Productos y receta estándar (RN004, RN005, RNF-10) --%>
 <div class="cabecera-pag">

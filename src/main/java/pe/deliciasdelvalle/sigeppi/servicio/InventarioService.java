@@ -7,54 +7,55 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import pe.deliciasdelvalle.sigeppi.dao.AuditoriaDAO;
-import pe.deliciasdelvalle.sigeppi.dao.DAOFactory;
-import pe.deliciasdelvalle.sigeppi.dao.InsumoDAO;
-import pe.deliciasdelvalle.sigeppi.dao.LoteInsumoDAO;
-import pe.deliciasdelvalle.sigeppi.dao.MovimientoDAO;
-import pe.deliciasdelvalle.sigeppi.dao.ProveedorDAO;
-import pe.deliciasdelvalle.sigeppi.dao.SolicitudCompraDAO;
+import pe.deliciasdelvalle.sigeppi.repository.AuditoriaRepository;
+import pe.deliciasdelvalle.sigeppi.repository.RepositoryAbstractFactory;
+import pe.deliciasdelvalle.sigeppi.repository.InsumoRepository;
+import pe.deliciasdelvalle.sigeppi.repository.LoteInsumoRepository;
+import pe.deliciasdelvalle.sigeppi.repository.MovimientoRepository;
+import pe.deliciasdelvalle.sigeppi.repository.ProveedorRepository;
+import pe.deliciasdelvalle.sigeppi.repository.SolicitudCompraRepository;
 import pe.deliciasdelvalle.sigeppi.modelo.Faltante;
 import pe.deliciasdelvalle.sigeppi.modelo.Insumo;
+import pe.deliciasdelvalle.sigeppi.modelo.InventarioFiltro;
 import pe.deliciasdelvalle.sigeppi.modelo.LoteInsumo;
 import pe.deliciasdelvalle.sigeppi.modelo.MovimientoInsumo;
 import pe.deliciasdelvalle.sigeppi.modelo.NegocioException;
 import pe.deliciasdelvalle.sigeppi.modelo.Proveedor;
 import pe.deliciasdelvalle.sigeppi.modelo.Usuario;
-import pe.deliciasdelvalle.sigeppi.util.ConexionBD;
+import pe.deliciasdelvalle.sigeppi.util.ConexionBDSingleton;
 
 /** CUS05 - Registrar Salida de Insumos por Producción y CUS06 - Registrar Ingreso de Insumos. */
 public class InventarioService {
 
-    private final InsumoDAO insumoDAO;
-    private final LoteInsumoDAO loteDAO;
-    private final MovimientoDAO movimientoDAO;
-    private final SolicitudCompraDAO solicitudDAO;
-    private final AuditoriaDAO auditoriaDAO;
-    private final ProveedorDAO proveedorDAO;
+    private final InsumoRepository insumoRepository;
+    private final LoteInsumoRepository loteRepository;
+    private final MovimientoRepository movimientoRepository;
+    private final SolicitudCompraRepository solicitudRepository;
+    private final AuditoriaRepository auditoriaRepository;
+    private final ProveedorRepository proveedorRepository;
 
     public InventarioService() {
-        DAOFactory f = DAOFactory.getDAOFactory(DAOFactory.POSTGRES);
-        this.insumoDAO = f.getInsumoDAO();
-        this.loteDAO = f.getLoteInsumoDAO();
-        this.movimientoDAO = f.getMovimientoDAO();
-        this.solicitudDAO = f.getSolicitudCompraDAO();
-        this.auditoriaDAO = f.getAuditoriaDAO();
-        this.proveedorDAO = f.getProveedorDAO();
+        RepositoryAbstractFactory f = RepositoryAbstractFactory.getFactory(RepositoryAbstractFactory.POSTGRES);
+        this.insumoRepository = f.getInsumoRepository();
+        this.loteRepository = f.getLoteInsumoRepository();
+        this.movimientoRepository = f.getMovimientoRepository();
+        this.solicitudRepository = f.getSolicitudCompraRepository();
+        this.auditoriaRepository = f.getAuditoriaRepository();
+        this.proveedorRepository = f.getProveedorRepository();
     }
 
     public List<Insumo> listarInsumos() throws SQLException {
-        return insumoDAO.listar();
+        return insumoRepository.listar();
     }
 
     public List<Proveedor> listarProveedores() throws SQLException {
-        return proveedorDAO.listar();
+        return proveedorRepository.listar();
     }
 
     public List<Faltante> obtenerFaltantes(Connection cn, Map<Integer, Double> consumo) throws SQLException {
         List<Faltante> faltantes = new ArrayList<>();
         for (Map.Entry<Integer, Double> e : consumo.entrySet()) {
-            Insumo insumo = insumoDAO.buscarPorId(cn, e.getKey());
+            Insumo insumo = insumoRepository.buscarPorId(cn, e.getKey());
             if (insumo.getStockActual() < e.getValue()) {
                 Faltante f = new Faltante();
                 f.setInsumo(insumo);
@@ -75,12 +76,12 @@ public class InventarioService {
             int idInsumo = e.getKey();
             double pendiente = e.getValue();
             double descontado = 0;
-            for (LoteInsumo lote : loteDAO.listarDisponiblesPorVencimiento(cn, idInsumo)) {
+            for (LoteInsumo lote : loteRepository.listarDisponiblesPorVencimiento(cn, idInsumo)) {
                 if (pendiente <= 0) {
                     break;
                 }
                 double aDescontar = Math.min(pendiente, lote.getCantidadDisponible());
-                loteDAO.descontar(cn, lote.getIdLote(), aDescontar);
+                loteRepository.descontar(cn, lote.getIdLote(), aDescontar);
 
                 MovimientoInsumo mov = new MovimientoInsumo();
                 mov.setTipo("SALIDA");
@@ -89,15 +90,15 @@ public class InventarioService {
                 mov.setIdUsuario(usuario.getIdUsuario());
                 mov.setCantidad(aDescontar);
                 mov.setMotivo("Producción - orden " + idOrden);
-                movimientoDAO.insertar(cn, mov);
+                movimientoRepository.insertar(cn, mov);
 
                 pendiente -= aDescontar;
                 descontado += aDescontar;
             }
             // ESC10: si no alcanzó, se descuenta solo lo disponible (la compra ya está pendiente)
-            insumoDAO.actualizarStock(cn, idInsumo, -descontado);
+            insumoRepository.actualizarStock(cn, idInsumo, -descontado);
 
-            Insumo insumo = insumoDAO.buscarPorId(cn, idInsumo);
+            Insumo insumo = insumoRepository.buscarPorId(cn, idInsumo);
             if (insumo.estaBajoMinimo()) {                                             // ESC13
                 alertas.add("El insumo " + insumo.getNombre() + " quedó por debajo del stock mínimo ("
                         + insumo.getStockActual() + " " + insumo.getUnidadMedida() + ").");
@@ -107,16 +108,16 @@ public class InventarioService {
     }
 
     public List<MovimientoInsumo> listarSalidas(LocalDate desde, LocalDate hasta) throws SQLException {
-        return movimientoDAO.listarSalidas(desde, hasta);
+        return movimientoRepository.listarSalidas(desde, hasta);
     }
 
     // ------------------------------------------------------------------ CUS06
     public int registrarIngreso(LoteInsumo lote, Usuario usuario, String ip) throws NegocioException, SQLException {
         validar(lote);
-        try (Connection cn = ConexionBD.getInstancia().getConexion()) {
+        try (Connection cn = ConexionBDSingleton.getInstancia().getConexion()) {
             cn.setAutoCommit(false);
             try {
-                int idLote = loteDAO.insertar(cn, lote);
+                int idLote = loteRepository.insertar(cn, lote);
 
                 MovimientoInsumo mov = new MovimientoInsumo();
                 mov.setTipo("INGRESO");
@@ -124,11 +125,11 @@ public class InventarioService {
                 mov.setIdUsuario(usuario.getIdUsuario());
                 mov.setCantidad(lote.getCantidadInicial());
                 mov.setMotivo("Compra a proveedor");
-                movimientoDAO.insertar(cn, mov);
+                movimientoRepository.insertar(cn, mov);
 
-                insumoDAO.actualizarStock(cn, lote.getInsumo().getIdInsumo(), lote.getCantidadInicial());
-                solicitudDAO.marcarAtendidas(cn, lote.getInsumo().getIdInsumo());
-                auditoriaDAO.registrar(cn, usuario.getIdUsuario(), ip, "INVENTARIO", "INGRESO_STOCK", "lot_id=" + idLote);
+                insumoRepository.actualizarStock(cn, lote.getInsumo().getIdInsumo(), lote.getCantidadInicial());
+                solicitudRepository.marcarAtendidas(cn, lote.getInsumo().getIdInsumo());
+                auditoriaRepository.registrar(cn, usuario.getIdUsuario(), ip, "INVENTARIO", "INGRESO_STOCK", "lot_id=" + idLote);
                 cn.commit();
                 return idLote;
             } catch (SQLException e) {
@@ -153,12 +154,44 @@ public class InventarioService {
 
     // ------------------------------------------------------------------ stock y lotes (control de stock)
     public List<LoteInsumo> listarLotesConSaldo() throws SQLException {
-        return loteDAO.listarConSaldo();
+        return loteRepository.listarConSaldo();
+    }
+
+    /** Insumos filtrados; los que están bajo el mínimo salen primero. */
+    public List<Insumo> buscarInsumos(InventarioFiltro filtro) throws SQLException {
+        return insumoRepository.buscar(filtro);
+    }
+
+    public List<LoteInsumo> buscarLotes(InventarioFiltro filtro) throws SQLException {
+        return loteRepository.buscarConSaldo(filtro);
+    }
+
+    /** Salidas por producción; el rango de fechas es obligatorio y como máximo de un año. */
+    public List<MovimientoInsumo> buscarSalidas(InventarioFiltro filtro) throws NegocioException, SQLException {
+        validarRango(filtro.getDesde(), filtro.getHasta());
+        return movimientoRepository.buscarSalidas(filtro);
+    }
+
+    /** Insumos bajo el mínimo (alerta automática de la pantalla de stock). */
+    public List<Insumo> insumosBajoMinimo() throws SQLException {
+        return insumoRepository.buscar(InventarioFiltro.builder().estadoStock(InventarioFiltro.EstadoStock.BAJO_MINIMO).build());
+    }
+
+    static void validarRango(LocalDate desde, LocalDate hasta) throws NegocioException {
+        if (desde == null || hasta == null) {
+            throw new NegocioException("Seleccione la fecha inicial y la fecha final.");
+        }
+        if (desde.isAfter(hasta)) {
+            throw new NegocioException("La fecha inicial no puede ser mayor a la fecha final.");
+        }
+        if (desde.plusYears(1).isBefore(hasta)) {
+            throw new NegocioException("El rango de fechas no puede ser mayor a un año. Acorte el periodo.");
+        }
     }
 
     // ------------------------------------------------------------------ solicitudes de compra (gestión de abastecimiento)
     public List<SolicitudCompra> listarSolicitudes(String estado) throws SQLException {
-        return solicitudDAO.listar(estado);
+        return solicitudRepository.listar(estado);
     }
 
     public void crearSolicitud(SolicitudCompra s, Usuario usuario, String ip) throws NegocioException, SQLException {
@@ -169,9 +202,9 @@ public class InventarioService {
         if (s.getMotivo() == null || s.getMotivo().isBlank()) {
             s.setMotivo("Reposición de stock");
         }
-        try (Connection cn = ConexionBD.getInstancia().getConexion()) {
-            int id = solicitudDAO.insertar(cn, s);
-            auditoriaDAO.registrar(cn, usuario.getIdUsuario(), ip, "INVENTARIO", "SOLICITUD_CREADA", "sol_id=" + id);
+        try (Connection cn = ConexionBDSingleton.getInstancia().getConexion()) {
+            int id = solicitudRepository.insertar(cn, s);
+            auditoriaRepository.registrar(cn, usuario.getIdUsuario(), ip, "INVENTARIO", "SOLICITUD_CREADA", "sol_id=" + id);
         }
     }
 
@@ -180,7 +213,7 @@ public class InventarioService {
         if (!"ATENDIDA".equals(estado) && !"ANULADA".equals(estado)) {
             throw new NegocioException("Estado de solicitud no válido.");
         }
-        solicitudDAO.cambiarEstado(idSolicitud, estado);
-        auditoriaDAO.registrar(usuario.getIdUsuario(), ip, "INVENTARIO", "SOLICITUD_" + estado, "sol_id=" + idSolicitud);
+        solicitudRepository.cambiarEstado(idSolicitud, estado);
+        auditoriaRepository.registrar(usuario.getIdUsuario(), ip, "INVENTARIO", "SOLICITUD_" + estado, "sol_id=" + idSolicitud);
     }
 }

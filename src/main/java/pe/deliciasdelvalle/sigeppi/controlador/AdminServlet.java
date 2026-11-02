@@ -15,6 +15,7 @@ import pe.deliciasdelvalle.sigeppi.modelo.Proveedor;
 import pe.deliciasdelvalle.sigeppi.modelo.Rol;
 import pe.deliciasdelvalle.sigeppi.modelo.Tienda;
 import pe.deliciasdelvalle.sigeppi.modelo.Usuario;
+import pe.deliciasdelvalle.sigeppi.modelo.UsuarioFiltro;
 import pe.deliciasdelvalle.sigeppi.servicio.MantenimientoService;
 import pe.deliciasdelvalle.sigeppi.servicio.ReporteService;
 import pe.deliciasdelvalle.sigeppi.servicio.UsuarioService;
@@ -64,7 +65,9 @@ public class AdminServlet extends HttpServlet {
                     break;
                 default:
                     entidad = "usuarios";
-                    req.setAttribute("lista", usuarioService.listar());
+                    UsuarioFiltro filtro = filtroUsuarios(req);
+                    req.setAttribute("pagina", usuarioService.buscar(filtro));
+                    req.setAttribute("filtro", filtro);
                     req.setAttribute("tiendas", mant.listarTiendasActivas());
                     if (id > 0) {
                         req.setAttribute("editar", usuarioService.buscar(id));
@@ -195,6 +198,11 @@ public class AdminServlet extends HttpServlet {
         } catch (SQLException e) {
             throw new ServletException(e);
         }
+        // en Usuarios se vuelve a la misma búsqueda/página en la que estaba el administrador
+        String filtros = Formulario.texto(req, "filtros");
+        if (entidad.equals("usuarios") && !filtros.isEmpty() && filtros.matches("[A-Za-z0-9_=&%.+\\-]*")) {
+            volver = "/admin?" + filtros;
+        }
         // patrón Post/Redirect/Get: evita que al refrescar se vuelva a enviar el formulario
         resp.sendRedirect(req.getContextPath() + volver);
     }
@@ -210,5 +218,22 @@ public class AdminServlet extends HttpServlet {
             case 4: return Rol.ADMINISTRADOR;
             default: return Rol.VENDEDOR;
         }
+    }
+
+    /** Lee los filtros de la URL (GET) y arma el criterio con el patrón Builder. */
+    private UsuarioFiltro filtroUsuarios(HttpServletRequest req) {
+        String estado = Formulario.texto(req, "estado");
+        return UsuarioFiltro.builder()
+                .texto(Formulario.texto(req, "q"))
+                .idRol(Formulario.entero(req, "rol", 0))
+                .idTienda(Formulario.entero(req, "tienda", 0))
+                .estado(estado.equals("activo") ? Boolean.TRUE : estado.equals("inactivo") ? Boolean.FALSE : null)
+                .campoFecha("acceso".equals(Formulario.texto(req, "campoFecha"))
+                        ? UsuarioFiltro.CampoFecha.ULTIMO_ACCESO : UsuarioFiltro.CampoFecha.REGISTRO)
+                .desde(Formulario.fecha(req, "desde", null))
+                .hasta(Formulario.fecha(req, "hasta", null))
+                .pagina(Formulario.entero(req, "p", 1))
+                .tamanoPagina(Formulario.entero(req, "tam", UsuarioFiltro.TAMANO_POR_DEFECTO))
+                .build();
     }
 }

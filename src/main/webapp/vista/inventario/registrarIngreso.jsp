@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- CUS06 - Registrar Ingreso de Insumos (RN005, RN006) --%>
 <div class="cabecera-pag">

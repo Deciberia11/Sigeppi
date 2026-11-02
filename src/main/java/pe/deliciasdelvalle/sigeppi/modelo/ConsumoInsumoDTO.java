@@ -8,6 +8,11 @@ public class ConsumoInsumoDTO {
     private int nroOrdenes;
     private double porcentaje;
 
+    private double costo;
+
+    public double getCosto() { return costo; }
+    public void setCosto(double costo) { this.costo = costo; }
+
     public String getInsumo() { return insumo; }
     public void setInsumo(String insumo) { this.insumo = insumo; }
     public String getUnidad() { return unidad; }

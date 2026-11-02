@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <div class="cabecera-pag">
     <div><h1>Pedido N.° ${pedido.idPedido}</h1>

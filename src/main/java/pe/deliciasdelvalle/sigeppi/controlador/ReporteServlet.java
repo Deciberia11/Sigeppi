@@ -7,55 +7,45 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
-import java.io.PrintWriter;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import pe.deliciasdelvalle.sigeppi.modelo.ConsumoInsumoDTO;
+import pe.deliciasdelvalle.sigeppi.modelo.Insumo;
+import pe.deliciasdelvalle.sigeppi.modelo.InventarioFiltro;
 import pe.deliciasdelvalle.sigeppi.modelo.NegocioException;
-import pe.deliciasdelvalle.sigeppi.modelo.ReporteVentaDTO;
 import pe.deliciasdelvalle.sigeppi.modelo.ReporteVentas;
+import pe.deliciasdelvalle.sigeppi.servicio.InventarioService;
 import pe.deliciasdelvalle.sigeppi.servicio.ReporteService;
 
-/** CUS07 - Generar Reporte de Ventas y reporte de consumo histórico de insumos (PAQ05). Exporta a CSV. */
+/**
+ * CUS07 - Generar Reporte de Ventas y reporte de consumo histórico de insumos (PAQ05).
+ * La exportación a Excel y PDF la hace {@link ExportarServlet} con los mismos filtros.
+ */
 @WebServlet(name = "ReporteServlet", urlPatterns = {"/reporte"})
 public class ReporteServlet extends HttpServlet {
 
     private final ReporteService reporteService = new ReporteService();
+    private final InventarioService inventarioService = new InventarioService();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         boolean consumo = "consumo".equals(req.getParameter("tipo"));
-        boolean csv = "csv".equals(req.getParameter("formato"));
         LocalDate hoy = LocalDate.now();
         LocalDate desde = Formulario.fecha(req, "desde", hoy.withDayOfMonth(1));
         LocalDate hasta = Formulario.fecha(req, "hasta", hoy);
         req.setAttribute("desde", desde);
         req.setAttribute("hasta", hasta);
-        boolean consultar = req.getParameter("desde") != null;
+        req.setAttribute("qsExport", FiltrosWeb.queryActual(req));
         try {
-            req.setAttribute("tiendas", reporteService.listarTiendas());
             if (consumo) {
-                if (consultar) {
-                    List<ConsumoInsumoDTO> filas = reporteService.consumoInsumos(desde, hasta);
-                    if (csv) {
-                        exportarConsumo(resp, filas, desde, hasta);
-                        return;
-                    }
-                    req.setAttribute("filas", filas);
-                    if (filas.isEmpty()) {
-                        req.setAttribute("mensaje", "No hubo salidas de insumos en el periodo seleccionado.");
-                    }
-                }
-                req.getRequestDispatcher("/vista/reportes/consumoInsumos.jsp").forward(req, resp);
+                mostrarConsumo(req, resp, desde, hasta);
                 return;
             }
-            if (consultar) {
+            req.setAttribute("tiendas", reporteService.listarTiendas());
+            if (req.getParameter("desde") != null) {
                 int idTienda = Formulario.entero(req, "tienda", 0);   // 0 = todas
                 ReporteVentas reporte = reporteService.generarReporteVentas(idTienda, desde, hasta);
-                if (csv) {
-                    exportarVentas(resp, reporte, desde, hasta);
-                    return;
-                }
                 req.setAttribute("reporte", reporte);
                 if (reporte.estaVacio()) {
                     req.setAttribute("mensaje", "No se encontraron ventas en el periodo seleccionado.");   // ESC19
@@ -66,33 +56,25 @@ public class ReporteServlet extends HttpServlet {
         } catch (SQLException e) {
             throw new ServletException(e);
         }
-        req.getRequestDispatcher(consumo ? "/vista/reportes/consumoInsumos.jsp" : "/vista/reportes/reporteVentas.jsp")
-                .forward(req, resp);
+        req.getRequestDispatcher("/vista/reportes/reporteVentas.jsp").forward(req, resp);
     }
 
-    private PrintWriter abrirCsv(HttpServletResponse resp, String nombre) throws IOException {
-        resp.setContentType("text/csv; charset=UTF-8");
-        resp.setHeader("Content-Disposition", "attachment; filename=\"" + nombre + "\"");
-        PrintWriter out = resp.getWriter();
-        out.write('﻿');   // BOM para que Excel lea bien las tildes
-        return out;
-    }
-
-    private void exportarVentas(HttpServletResponse resp, ReporteVentas r, LocalDate desde, LocalDate hasta) throws IOException {
-        PrintWriter out = abrirCsv(resp, "ventas_" + desde + "_" + hasta + ".csv");
-        out.println("Fecha;Tienda;N° ventas;Total vendido (S/)");
-        for (ReporteVentaDTO f : r.getFilas()) {
-            out.println(f.getFecha() + ";" + f.getTienda() + ";" + f.getNroPedidos() + ";" + String.format("%.2f", f.getTotalVendido()));
+    /** Consumo histórico: se consulta al abrir (mes actual) para que el usuario vea datos de inmediato. */
+    private void mostrarConsumo(HttpServletRequest req, HttpServletResponse resp, LocalDate desde, LocalDate hasta)
+            throws ServletException, IOException, SQLException {
+        LocalDate hoy = LocalDate.now();
+        InventarioFiltro filtro = FiltrosWeb.inventario(req, hoy.withDayOfMonth(1), hoy);
+        List<Insumo> insumos = inventarioService.listarInsumos();
+        req.setAttribute("listaInsumos", insumos);
+        req.setAttribute("filtro", filtro);
+        req.setAttribute("chips", FiltrosWeb.chipsInventario(req, filtro, StockServlet.nombresInsumos(insumos), Map.of(), true));
+        try {
+            List<ConsumoInsumoDTO> filas = reporteService.consumoInsumos(filtro);
+            req.setAttribute("filas", filas);
+            req.setAttribute("costoTotal", filas.stream().mapToDouble(ConsumoInsumoDTO::getCosto).sum());
+        } catch (NegocioException e) {
+            req.setAttribute("error", e.getMessage());
         }
-        out.println(";;Total general;" + String.format("%.2f", r.getTotalGeneral()));
-    }
-
-    private void exportarConsumo(HttpServletResponse resp, List<ConsumoInsumoDTO> filas, LocalDate desde, LocalDate hasta)
-            throws IOException {
-        PrintWriter out = abrirCsv(resp, "consumo_insumos_" + desde + "_" + hasta + ".csv");
-        out.println("Insumo;Unidad;Cantidad consumida;N° órdenes");
-        for (ConsumoInsumoDTO c : filas) {
-            out.println(c.getInsumo() + ";" + c.getUnidad() + ";" + String.format("%.3f", c.getCantidad()) + ";" + c.getNroOrdenes());
-        }
+        req.getRequestDispatcher("/vista/reportes/consumoInsumos.jsp").forward(req, resp);
     }
 }

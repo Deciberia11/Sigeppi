@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <div class="cabecera-pag">
     <div><h1>Tiendas</h1><p>Locales de venta. Se pueden agregar nuevas tiendas sin cambiar el sistema (RNF-10).</p></div>

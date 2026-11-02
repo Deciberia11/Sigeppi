@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SIGEPPI · Iniciar sesión</title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/recursos/css/estilos.css">
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/recursos/css/estilos.css?v=20261031b">
 </head>
 <body>
 <div class="fondo-login">

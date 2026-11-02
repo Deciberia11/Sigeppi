@@ -9,6 +9,25 @@ public class Insumo {
     private double stockMinimo;
     private boolean perecible;
 
+    /** Valor del stock (lo calcula la consulta con el costo de los lotes con saldo). */
+    private double valorStock;
+
+    public double getValorStock() { return valorStock; }
+    public void setValorStock(double valorStock) { this.valorStock = valorStock; }
+    public boolean isBajoMinimo() { return stockActual < stockMinimo; }
+    public boolean isSinStock() { return stockActual <= 0; }
+    /** Cobertura del stock respecto al mínimo, en % (máx. 200 para las barras). */
+    public long getCobertura() {
+        if (stockMinimo <= 0) {
+            return stockActual > 0 ? 200 : 0;
+        }
+        return Math.min(200, Math.round(stockActual * 100 / stockMinimo));
+    }
+    /** Cantidad sugerida para volver al doble del mínimo (punto de reposición simple). */
+    public double getSugeridoCompra() {
+        return Math.max(0, stockMinimo * 2 - stockActual);
+    }
+
     public int getIdInsumo() { return idInsumo; }
     public void setIdInsumo(int idInsumo) { this.idInsumo = idInsumo; }
     public String getNombre() { return nombre; }

@@ -1,5 +1,9 @@
 package pe.deliciasdelvalle.sigeppi.controlador;
 
+import pe.deliciasdelvalle.sigeppi.modelo.MovimientoInsumo;
+import pe.deliciasdelvalle.sigeppi.modelo.InventarioFiltro;
+import java.util.Map;
+import java.util.List;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -25,18 +29,35 @@ public class InsumoServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         if ("salidas".equals(req.getParameter("accion"))) {
-            try {
-                LocalDate hoy = LocalDate.now();
-                req.setAttribute("salidas", inventarioService.listarSalidas(hoy.minusDays(7), hoy));
-                req.getRequestDispatcher("/vista/inventario/salidasInsumo.jsp").forward(req, resp);
-            } catch (SQLException e) {
-                throw new ServletException(e);
-            }
+            mostrarSalidas(req, resp);
             return;
         }
         mostrarFormulario(req, resp);
     }
 
+    /** Kardex de salidas por producción con filtros (por defecto, los últimos 30 días). */
+    private void mostrarSalidas(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        LocalDate hoy = LocalDate.now();
+        InventarioFiltro filtro = FiltrosWeb.inventario(req, hoy.minusDays(29), hoy);
+        try {
+            List<Insumo> insumos = inventarioService.listarInsumos();
+            req.setAttribute("listaInsumos", insumos);
+            req.setAttribute("chips", FiltrosWeb.chipsInventario(req, filtro, StockServlet.nombresInsumos(insumos), Map.of(), true));
+            List<MovimientoInsumo> salidas = inventarioService.buscarSalidas(filtro);
+            req.setAttribute("salidas", salidas);
+            req.setAttribute("costoTotal", salidas.stream().mapToDouble(MovimientoInsumo::getCostoTotal).sum());
+            req.setAttribute("nroOrdenes", salidas.stream().map(MovimientoInsumo::getIdOrden).filter(java.util.Objects::nonNull).distinct().count());
+        } catch (NegocioException e) {
+            req.setAttribute("error", e.getMessage());
+        } catch (SQLException e) {
+            throw new ServletException(e);
+        }
+        req.setAttribute("filtro", filtro);
+        req.setAttribute("qsExport", FiltrosWeb.queryActual(req));
+        req.getRequestDispatcher("/vista/inventario/salidasInsumo.jsp").forward(req, resp);
+    }
+
+    /** Carga los combos y muestra el formulario de ingreso (antes se llamaba a sí mismo sin fin). */
     private void mostrarFormulario(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         try {
             req.setAttribute("insumos", inventarioService.listarInsumos());
@@ -44,7 +65,7 @@ public class InsumoServlet extends HttpServlet {
         } catch (SQLException e) {
             throw new ServletException(e);
         }
-        mostrarFormulario(req, resp);
+        req.getRequestDispatcher("/vista/inventario/registrarIngreso.jsp").forward(req, resp);
     }
 
     @Override
@@ -60,7 +81,7 @@ public class InsumoServlet extends HttpServlet {
         } catch (SQLException e) {
             throw new ServletException(e);
         }
-        req.getRequestDispatcher("/vista/inventario/registrarIngreso.jsp").forward(req, resp);
+        mostrarFormulario(req, resp);   // vuelve al formulario con los combos cargados
     }
 
     private LoteInsumo armarLote(HttpServletRequest req) {

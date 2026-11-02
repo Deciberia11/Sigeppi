@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ include file="/vista/comun/cabecera.jspf" %>
 <%-- Consulta de disponibilidad de productos (funcionalidad del Vendedor en la ES) --%>
 <div class="cabecera-pag">
