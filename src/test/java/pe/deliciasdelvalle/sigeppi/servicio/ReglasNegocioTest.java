@@ -142,4 +142,38 @@ class ReglasNegocioTest {
                 () -> reporteService.validarRango(LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 1)));
         assertDoesNotThrow(() -> reporteService.validarRango(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 30)));
     }
+
+    @Test
+    void comprobante_boletaTieneDniOpcionalDe8Digitos() throws NegocioException {
+        assertNull(pedidoService.validarComprobante("BOLETA", null));
+        assertNull(pedidoService.validarComprobante("BOLETA", "   "));
+        assertEquals("12345678", pedidoService.validarComprobante("BOLETA", " 12345678 "));
+        assertThrows(NegocioException.class, () -> pedidoService.validarComprobante("BOLETA", "1234567"));
+        assertThrows(NegocioException.class, () -> pedidoService.validarComprobante("BOLETA", "12345678A"));
+    }
+
+    @Test
+    void comprobante_facturaExigeRucDe11Digitos() throws NegocioException {
+        assertEquals("20123456789", pedidoService.validarComprobante("FACTURA", "20123456789"));
+        assertThrows(NegocioException.class, () -> pedidoService.validarComprobante("FACTURA", null));
+        assertThrows(NegocioException.class, () -> pedidoService.validarComprobante("FACTURA", ""));
+        assertThrows(NegocioException.class, () -> pedidoService.validarComprobante("FACTURA", "12345678"));
+        assertThrows(NegocioException.class, () -> pedidoService.validarComprobante("OTRO", "20123456789"));
+    }
+
+    @Test
+    void comprobante_serieSegunTipoYTienda() {
+        assertEquals("B002", PedidoService.serieComprobante("BOLETA", 2));
+        assertEquals("F002", PedidoService.serieComprobante("FACTURA", 2));
+    }
+
+    @Test
+    void tabla18_solicitudAutomaticaReponeHastaElDobleDelMinimo() {
+        Insumo harina = new Insumo();
+        harina.setStockMinimo(50);
+        harina.setStockActual(12.5);
+        assertEquals(87.5, InventarioService.cantidadAReponer(harina), 0.0001);   // 2 x 50 - 12,5
+        harina.setStockActual(0);
+        assertEquals(100, InventarioService.cantidadAReponer(harina), 0.0001);
+    }
 }

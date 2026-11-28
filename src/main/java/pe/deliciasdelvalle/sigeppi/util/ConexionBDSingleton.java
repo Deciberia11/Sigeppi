@@ -61,7 +61,7 @@ public final class ConexionBDSingleton {
         return dataSource.getConnection();
     }
 
-    private static String env(String clave, String porDefecto) {
+    public static String env(String clave, String porDefecto) {
         String valor = System.getenv(clave);
         if (valor == null || valor.isBlank()) {
             valor = CONFIG.getProperty(clave);

@@ -1,5 +1,32 @@
 # Registro de cambios - SIGEPPI
 
+## 2026-11-28
+### Boleta o factura en Registrar Pedido (CUS02)
+- En "4. Pago" el vendedor elige **Boleta** o **Factura**. El botón y la ayuda cambian según la elección.
+  - **Boleta**: el DNI del cliente es opcional; si se escribe debe tener 8 dígitos.
+  - **Factura**: el RUC es obligatorio y debe tener 11 dígitos; sin RUC no se emite.
+- Cada tipo tiene su serie por tienda (`B001` boleta, `F001` factura) y su propio correlativo. El comprobante muestra el DNI/RUC cuando se indicó.
+- Se valida en pantalla (`pedido.js`) y de nuevo en el servidor (`PedidoService.validarComprobante`); si falla, el formulario conserva lo escrito. Todo se guarda en la misma transacción del pedido (RNF-08). Totales, IGV, reportes y paneles no cambian.
+- **Base de datos**: `sql/04_comprobante_boleta_factura.sql` agrega `com_documento` y su restricción. **Ejecutarlo en la BD existente**; las boletas ya emitidas siguen válidas. `01_sigeppi_db.sql` ya lo incluye para instalaciones nuevas.
+- `PedidoService.registrarPedido` ahora recibe `tipoComprobante` y `documento`.
+- Pruebas: `comprobante_*` (3) en `ReglasNegocioTest`.
+
+## 2026-11-27
+### Solicitud de compra automática por stock mínimo (Avance 2: Tabla 18)
+- Cuando una orden de producción deja un insumo por debajo de su stock mínimo (ESC13) y ese insumo no tiene una compra pendiente, SIGEPPI genera la solicitud de compra en la misma transacción de la orden. Si ya hay una pendiente no se crea otra.
+- Cantidad solicitada: lo necesario para volver al doble del stock mínimo (`FACTOR_REPOSICION = 2` en `InventarioService`). La solicitud queda PENDIENTE, sin proveedor (como las del ESC11) y a nombre del Jefe de Producción que registró la orden.
+- La alerta que ve el Jefe de Producción ahora indica el número de la solicitud generada; la acción queda en la auditoría como `SOLICITUD_AUTOMATICA` (con la IP).
+- `registrarSalidaPorProduccion` recibe la IP para la auditoría (`ProduccionService` la envía).
+- Prueba: `tabla18_solicitudAutomaticaReponeHastaElDobleDelMinimo` en `ReglasNegocioTest`.
+
+### Correo automático al proveedor (Ciclo 2, Avance 2: Tablas 25 y 26)
+- Al crear una solicitud de compra (`/solicitud`) con proveedor que tiene correo, SIGEPPI le envía el aviso por SMTP (puerto 587, STARTTLS, certificado verificado contra el servidor).
+- El envío corre en un hilo aparte (`ExecutorService`, `CorreoService`): el usuario no espera y, si el correo falla o no hay SMTP configurado, la solicitud igual queda registrada (el motivo queda en el log de Tomcat).
+- Sin librerías externas (igual que la exportación a Excel/PDF). `AppContextListener` detiene el hilo al redesplegar.
+- **Configuración (RNF-18)**: `SIGEPPI_SMTP_HOST`, `SIGEPPI_SMTP_PORT` (587), `SIGEPPI_SMTP_USER`, `SIGEPPI_SMTP_PASS`, `SIGEPPI_SMTP_FROM` y `SIGEPPI_SMTP_STARTTLS` (true), en `db.properties` o variables de entorno. Si `SIGEPPI_SMTP_HOST` está vacío no se envía nada. Plantilla en `db.properties.example`.
+- Las solicitudes que genera el Jefe de Producción por faltantes (ESC11) no llevan proveedor, por eso no envían correo.
+- Pruebas: `CorreoServiceTest` (3 pruebas con un servidor SMTP falso: autenticación, cuerpo en UTF-8, rechazo de correos con saltos de línea y clave rechazada).
+
 ## 2026-10-31 (segunda entrega)
 ### Correcciones
 - **Tildes y ñ ("Ã³", "Â·")**: todas las JSP declaran `<%@ page pageEncoding="UTF-8" %>` (además del `jsp-config` de `web.xml`).

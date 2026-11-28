@@ -11,6 +11,7 @@ public class ComprobanteVenta {
     private int numero;
     private String metodoPago;
     private double total;
+    private String documento;          // DNI (boleta, opcional) o RUC (factura); null si no se indicó
     private LocalDateTime fechaEmision;
 
     public int getIdComprobante() { return idComprobante; }
@@ -27,6 +28,8 @@ public class ComprobanteVenta {
     public void setMetodoPago(String metodoPago) { this.metodoPago = metodoPago; }
     public double getTotal() { return total; }
     public void setTotal(double total) { this.total = total; }
+    public String getDocumento() { return documento; }
+    public void setDocumento(String documento) { this.documento = documento; }
     public LocalDateTime getFechaEmision() { return fechaEmision; }
     public void setFechaEmision(LocalDateTime fechaEmision) { this.fechaEmision = fechaEmision; }
 }

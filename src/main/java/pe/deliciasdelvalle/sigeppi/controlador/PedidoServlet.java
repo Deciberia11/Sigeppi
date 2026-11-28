@@ -42,7 +42,8 @@ public class PedidoServlet extends HttpServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         try {
             Pedido pedido = armarPedido(req);
-            ComprobanteVenta comp = pedidoService.registrarPedido(pedido, req.getParameter("metodoPago"), req.getRemoteAddr());
+            ComprobanteVenta comp = pedidoService.registrarPedido(pedido, req.getParameter("metodoPago"),
+                    req.getParameter("tipoComprobante"), req.getParameter("documentoComprobante"), req.getRemoteAddr());
             req.getSession().setAttribute("comprobante", comp);
             resp.sendRedirect(req.getContextPath() + "/vista/pedidos/comprobante.jsp");
         } catch (NegocioException | NumberFormatException e) {      // ESC05 y ESC06

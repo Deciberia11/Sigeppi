@@ -117,7 +117,7 @@ public class ProduccionService {
                             EstadoPedido.EN_PRODUCCION, jefe.getIdUsuario());
                 }
                 // <<include>> CUS05 - Registrar Salida de Insumos por Producción
-                List<String> alertas = inventarioService.registrarSalidaPorProduccion(cn, idOrden, consumo, jefe);
+                List<String> alertas = inventarioService.registrarSalidaPorProduccion(cn, idOrden, consumo, jefe, ip);
                 auditoriaRepository.registrar(cn, jefe.getIdUsuario(), ip, "PRODUCCION", "ORDEN_REGISTRADA", "ord_id=" + idOrden);
                 cn.commit();
                 return alertas;

@@ -68,9 +68,12 @@ public class InventarioService {
     }
 
     // ------------------------------------------------------------------ CUS05
-    /** Se ejecuta dentro de la transacción de la orden. Descuenta por lotes FEFO (primero vence, primero sale). */
+    /**
+     * Se ejecuta dentro de la transacción de la orden. Descuenta por lotes FEFO (primero vence, primero sale).
+     * Si un insumo queda bajo el mínimo y no tiene una compra pendiente, genera la solicitud de compra.
+     */
     public List<String> registrarSalidaPorProduccion(Connection cn, int idOrden, Map<Integer, Double> consumo,
-                                                     Usuario usuario) throws SQLException {
+                                                     Usuario usuario, String ip) throws SQLException {
         List<String> alertas = new ArrayList<>();
         for (Map.Entry<Integer, Double> e : consumo.entrySet()) {
             int idInsumo = e.getKey();
@@ -100,11 +103,31 @@ public class InventarioService {
 
             Insumo insumo = insumoRepository.buscarPorId(cn, idInsumo);
             if (insumo.estaBajoMinimo()) {                                             // ESC13
-                alertas.add("El insumo " + insumo.getNombre() + " quedó por debajo del stock mínimo ("
-                        + insumo.getStockActual() + " " + insumo.getUnidadMedida() + ").");
+                String alerta = "El insumo " + insumo.getNombre() + " quedó por debajo del stock mínimo ("
+                        + insumo.getStockActual() + " " + insumo.getUnidadMedida() + ").";
+                if (!solicitudRepository.existePendiente(cn, idInsumo)) {              // Tabla 18: compra automática
+                    SolicitudCompra s = new SolicitudCompra();
+                    s.setIdInsumo(idInsumo);
+                    s.setCantidad(cantidadAReponer(insumo));
+                    s.setMotivo("Automática: stock bajo el mínimo tras la orden " + idOrden);
+                    s.setIdUsuario(usuario.getIdUsuario());
+                    int idSolicitud = solicitudRepository.insertar(cn, s);
+                    auditoriaRepository.registrar(cn, usuario.getIdUsuario(), ip, "INVENTARIO", "SOLICITUD_AUTOMATICA",
+                            "sol_id=" + idSolicitud);
+                    alerta += " Se generó la solicitud de compra N.° " + idSolicitud + ".";
+                }
+                alertas.add(alerta);
             }
         }
         return alertas;
+    }
+
+    /** Factor de la solicitud automática: se pide lo necesario para volver a tener el doble del stock mínimo. */
+    static final int FACTOR_REPOSICION = 2;
+
+    static double cantidadAReponer(Insumo insumo) {
+        double cantidad = insumo.getStockMinimo() * FACTOR_REPOSICION - insumo.getStockActual();
+        return Math.round(cantidad * 1000) / 1000.0;                                   // 3 decimales, como NUMERIC(12,3)
     }
 
     public List<MovimientoInsumo> listarSalidas(LocalDate desde, LocalDate hasta) throws SQLException {
@@ -205,7 +228,27 @@ public class InventarioService {
         try (Connection cn = ConexionBDSingleton.getInstancia().getConexion()) {
             int id = solicitudRepository.insertar(cn, s);
             auditoriaRepository.registrar(cn, usuario.getIdUsuario(), ip, "INVENTARIO", "SOLICITUD_CREADA", "sol_id=" + id);
+            avisarAlProveedor(cn, s, id, usuario);
         }
+    }
+
+    /** Tabla 25: avisa por correo al proveedor elegido; si no hay proveedor o correo, solo queda la solicitud. */
+    private void avisarAlProveedor(Connection cn, SolicitudCompra s, int idSolicitud, Usuario usuario) throws SQLException {
+        if (s.getIdProveedor() == null) {
+            return;
+        }
+        Proveedor proveedor = proveedorRepository.listar().stream()
+                .filter(p -> p.getIdProveedor() == s.getIdProveedor()).findFirst().orElse(null);
+        if (proveedor == null || proveedor.getCorreo() == null || proveedor.getCorreo().isBlank()) {
+            return;
+        }
+        Insumo insumo = insumoRepository.buscarPorId(cn, s.getIdInsumo());
+        s.setIdSolicitud(idSolicitud);
+        s.setNombreInsumo(insumo.getNombre());
+        s.setUnidad(insumo.getUnidadMedida());
+        s.setNombreProveedor(proveedor.getRazonSocial());
+        s.setCorreoProveedor(proveedor.getCorreo().trim());
+        CorreoService.enviarSolicitudCompra(s, usuario.getNombreCompleto());
     }
 
     public void cambiarEstadoSolicitud(int idSolicitud, String estado, Usuario usuario, String ip)

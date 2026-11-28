@@ -151,7 +151,11 @@ CREATE TABLE tb_comprobante (
     com_fecha_emision TIMESTAMP     NOT NULL DEFAULT NOW(),
     com_metodo_pago   VARCHAR(15)   NOT NULL CHECK (com_metodo_pago IN ('EFECTIVO', 'TARJETA', 'YAPE', 'PLIN')),
     com_total         NUMERIC(10,2) NOT NULL CHECK (com_total >= 0),
-    UNIQUE (com_serie, com_numero)
+    com_documento     VARCHAR(11),                                      -- DNI (boleta, opcional) o RUC (factura)
+    UNIQUE (com_serie, com_numero),
+    CONSTRAINT ck_comprobante_documento CHECK (
+        (com_tipo = 'BOLETA'  AND (com_documento IS NULL OR com_documento ~ '^[0-9]{8}$'))
+     OR (com_tipo = 'FACTURA' AND com_documento ~ '^[0-9]{11}$'))
 );
 
 -- ---------------------------------------------------------------------

@@ -17,6 +17,9 @@
         <div class="tarjeta ticket">
             <p><b>Panadería y Pastelería Delicias del Valle S.A.C.</b><br><c:out value="${u.tienda.nombre}" /></p>
             <p class="codigo"><c:out value="${comp.tipo}" /> <c:out value="${comp.serie}" />-<fmt:formatNumber value="${comp.numero}" pattern="00000000" /></p>
+            <c:if test="${not empty comp.documento}">
+                <p><c:out value="${comp.tipo == 'FACTURA' ? 'RUC' : 'DNI'}" />: <b><c:out value="${comp.documento}" /></b></p>
+            </c:if>
             <p>Pedido N.° <b>${comp.idPedido}</b> · Pago: <b><c:out value="${comp.metodoPago}" /></b></p>
             <p class="monto-grande">S/ <fmt:formatNumber value="${comp.total}" pattern="#,##0.00" /></p>
             <a class="btn no-imprimir" href="${ctx}/estadoPedido?accion=ver&id=${comp.idPedido}">Ver detalle del pedido</a>

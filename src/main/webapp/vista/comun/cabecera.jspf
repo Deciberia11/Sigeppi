@@ -15,7 +15,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SIGEPPI · Delicias del Valle</title>
     <%-- ?v= cambia en cada versión para que el navegador no use un CSS/JS viejo guardado en caché --%>
-    <c:set var="ver" value="20261031b" />
+    <c:set var="ver" value="20261128" />
     <link rel="stylesheet" href="${ctx}/recursos/css/estilos.css?v=${ver}">
 </head>
 <body>

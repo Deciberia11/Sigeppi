@@ -51,9 +51,12 @@ public class PedidoService {
     }
 
     // ------------------------------------------------------------------ CUS02
-    public ComprobanteVenta registrarPedido(Pedido pedido, String metodoPago, String ip) throws NegocioException, SQLException {
+    public ComprobanteVenta registrarPedido(Pedido pedido, String metodoPago, String tipoComprobante,
+            String documento, String ip) throws NegocioException, SQLException {
         cargarPrecios(pedido);       // el precio sale de la BD, no del formulario
         validar(pedido);             // RN001, RN002, RN005
+        String tipo = tipoComprobante == null || tipoComprobante.isBlank() ? "BOLETA" : tipoComprobante;
+        String docCliente = validarComprobante(tipo, documento);   // boleta: DNI opcional; factura: RUC obligatorio
         calcularTotales(pedido);     // RN003
 
         try (Connection cn = ConexionBDSingleton.getInstancia().getConexion()) {
@@ -71,8 +74,10 @@ public class PedidoService {
 
                 ComprobanteVenta comp = new ComprobanteVenta();
                 comp.setIdPedido(idPedido);
-                comp.setSerie(String.format("B%03d", pedido.getTienda().getIdTienda()));
+                comp.setTipo(tipo);
+                comp.setSerie(serieComprobante(tipo, pedido.getTienda().getIdTienda()));
                 comp.setNumero(comprobanteRepository.siguienteNumero(cn, comp.getSerie()));
+                comp.setDocumento(docCliente);
                 comp.setMetodoPago(metodoPago);
                 comp.setTotal(pedido.getTotal());
                 comp.setIdComprobante(comprobanteRepository.insertar(cn, comp));
@@ -115,6 +120,29 @@ public class PedidoService {
                 throw new NegocioException("La cantidad debe ser mayor a 0 y el precio no puede ser negativo (RN005).");
             }
         }
+    }
+
+    /** Boleta: DNI de 8 dígitos opcional. Factura: RUC de 11 dígitos obligatorio. Devuelve el documento limpio o null. */
+    String validarComprobante(String tipo, String documento) throws NegocioException {
+        String doc = documento == null ? "" : documento.trim();
+        if ("FACTURA".equals(tipo)) {
+            if (!doc.matches("\\d{11}")) {
+                throw new NegocioException("Para emitir una factura ingrese el RUC del cliente (11 dígitos).");
+            }
+            return doc;
+        }
+        if (!"BOLETA".equals(tipo)) {
+            throw new NegocioException("Elija si el comprobante es boleta o factura.");
+        }
+        if (!doc.isEmpty() && !doc.matches("\\d{8}")) {
+            throw new NegocioException("El DNI debe tener 8 dígitos (es opcional en la boleta).");
+        }
+        return doc.isEmpty() ? null : doc;
+    }
+
+    /** B001 para boletas y F001 para facturas (una serie por tienda; cada una con su propio correlativo). */
+    static String serieComprobante(String tipo, int idTienda) {
+        return String.format("%s%03d", "FACTURA".equals(tipo) ? "F" : "B", idTienda);
     }
 
     void calcularTotales(Pedido pedido) {

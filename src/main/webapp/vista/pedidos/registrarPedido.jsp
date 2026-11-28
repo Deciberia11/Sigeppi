@@ -98,11 +98,24 @@
                     <option value="PLIN">Plin</option>
                 </select>
             </div>
-            <div class="campo c8" style="align-items:flex-end">
-                <button type="submit" class="btn primario">Confirmar pedido y emitir boleta</button>
+            <div class="campo c4">
+                <label for="tipoComprobante">Comprobante</label>
+                <select name="tipoComprobante" id="tipoComprobante">
+                    <option value="BOLETA">Boleta</option>
+                    <option value="FACTURA" ${param.tipoComprobante == 'FACTURA' ? 'selected' : ''}>Factura</option>
+                </select>
+            </div>
+            <div class="campo c4">
+                <label for="documentoComprobante" id="lblDocumento">DNI del cliente (opcional)</label>
+                <input type="text" name="documentoComprobante" id="documentoComprobante" inputmode="numeric"
+                       maxlength="11" autocomplete="off" value="<c:out value='${param.documentoComprobante}' />">
+                <span class="ayuda" id="ayudaDocumento">8 dígitos. Puede dejarlo vacío.</span>
+            </div>
+            <div class="campo c12" style="align-items:flex-end">
+                <button type="submit" class="btn primario" id="btnConfirmar">Confirmar pedido y emitir boleta</button>
             </div>
         </div>
     </div>
 </form>
-<script src="${ctx}/recursos/js/pedido.js"></script>
+<script src="${ctx}/recursos/js/pedido.js?v=${ver}"></script>
 <%@ include file="/vista/comun/pie.jspf" %>

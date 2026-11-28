@@ -28,8 +28,8 @@ public class ComprobanteRepositoryImpl implements ComprobanteRepository {
 
     @Override
     public int insertar(Connection cn, ComprobanteVenta c) throws SQLException {
-        String sql = "INSERT INTO tb_comprobante (ped_id, com_tipo, com_serie, com_numero, com_metodo_pago, com_total) "
-                   + "VALUES (?, ?, ?, ?, ?, ?) RETURNING com_id";
+        String sql = "INSERT INTO tb_comprobante (ped_id, com_tipo, com_serie, com_numero, com_metodo_pago, com_total, com_documento) "
+                   + "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING com_id";
         try (PreparedStatement ps = cn.prepareStatement(sql)) {
             ps.setInt(1, c.getIdPedido());
             ps.setString(2, c.getTipo());
@@ -37,6 +37,7 @@ public class ComprobanteRepositoryImpl implements ComprobanteRepository {
             ps.setInt(4, c.getNumero());
             ps.setString(5, c.getMetodoPago());
             ps.setDouble(6, c.getTotal());
+            ps.setString(7, c.getDocumento());
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getInt(1);
